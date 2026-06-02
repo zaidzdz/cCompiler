@@ -1,14 +1,16 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <ctype.h>
-#include <string.h>
+#include <cstdio>
+#include <cctype>
+#include <cstring>
+#include <iostream>
+#include <vector>
+
 /*
 TODO:
 Add comments to lexer
 
 */
 
-typedef enum
+enum TokenType
 {
 
     // special
@@ -25,10 +27,8 @@ typedef enum
     TOKEN_CHAR,
 
     // operators
-    TOKEN_PLUS,        // +
-    TOKEN_MINUS,       // -
-    TOKEN_STAR,        // *
-    TOKEN_SLASH,       // /
+    TOKEN_OP,        // +
+
     TOKEN_EQUAL,       // =
     TOKEN_EQUAL_EQUAL, // ==
     TOKEN_LESS,        // <
@@ -49,8 +49,9 @@ typedef enum
     TOKEN_HASH,      // #
     TOKEN_PREPROCESSOR
 
-} TokenType;
-const char *keywords[] = {
+};
+
+const char* keywords[] = {
     "if",
     "else",
     "for",
@@ -59,75 +60,62 @@ const char *keywords[] = {
     "int",
     "float",
     "char",
-    "void"};
+    "void"
+};
 
-#define KEYWORD_COUNT (sizeof(keywords) / sizeof(keywords[0]))
+constexpr int KEYWORD_COUNT = sizeof(keywords) / sizeof(keywords[0]);
 
-typedef struct
+struct Token
 {
     TokenType type;
-    const char *lexeme;
-} Token;
-typedef struct
-{
-    Token *data;
-    int count;
-    int capacity;
-} TokenList;
-TokenList tokenList;
-void initTokenList(TokenList *list)
-{
-    list->count = 0;
-    list->capacity = 32; // start small
-    list->data = malloc(sizeof(Token) * list->capacity);
-}
-void addToken(TokenList *list, Token token)
-{
+    const char* lexeme;
+};
 
-    // expand size by 2 if to full
-    if (list->count >= list->capacity)
-    {
-        list->capacity *= 2;
-        list->data = realloc(list->data,
-                             sizeof(Token) * list->capacity);
-    }
+struct TokenList
+{
+    std::vector<Token> data;
+};
 
-    list->data[list->count++] = token;
+
+
+void addToken(TokenList* list, Token token)
+{
+    list->data.push_back(token);
 }
 
-int isKeyword(const char *word)
+bool isKeyword(const char* word)
 {
     for (int i = 0; i < KEYWORD_COUNT; i++)
     {
         if (strcmp(word, keywords[i]) == 0)
         {
-            return 1;
+            return true;
         }
     }
-    return 0;
+    return false;
 }
 
-FILE *openFile(const char *fileName)
+FILE* openFile(const char* fileName)
 {
-    FILE *file = fopen(fileName, "r");
+    FILE* file = fopen(fileName, "r");
     if (file)
     {
-        printf("File %s opened successfully\n", fileName);
+        std::cout << "File " << fileName << " opened successfully\n";
     }
     else
     {
-        printf("Failed to open file %s\n", fileName);
+        std::cout << "Failed to open file " << fileName << "\n";
     }
     return file;
 }
-#include <ctype.h>
 
-void parseFile(FILE *file)
+TokenList lexFile(FILE* file)
 {
     char lexemeBuffer[64];
     int length = 0;
     int c;
     Token currentToken;
+    TokenList tokenList;
 
     while ((c = fgetc(file)) != EOF)
     {
@@ -145,7 +133,7 @@ void parseFile(FILE *file)
 
             while (c != '"' && c != EOF)
             {
-                lexemeBuffer[length++] = (char)c;
+                lexemeBuffer[length++] = static_cast<char>(c);
                 c = fgetc(file);
             }
 
@@ -167,7 +155,7 @@ void parseFile(FILE *file)
 
             while (isalnum(c) || c == '_')
             {
-                lexemeBuffer[length++] = (char)c;
+                lexemeBuffer[length++] = static_cast<char>(c);
                 c = fgetc(file);
             }
             ungetc(c, file);
@@ -193,7 +181,7 @@ void parseFile(FILE *file)
 
             while (isdigit(c))
             {
-                lexemeBuffer[length++] = (char)c;
+                lexemeBuffer[length++] = static_cast<char>(c);
                 c = fgetc(file);
             }
 
@@ -218,7 +206,7 @@ void parseFile(FILE *file)
             c = fgetc(file);
             while (isalpha(c))
             {
-                lexemeBuffer[length++] = (char)c;
+                lexemeBuffer[length++] = static_cast<char>(c);
                 c = fgetc(file);
             }
 
@@ -235,14 +223,15 @@ void parseFile(FILE *file)
         // ==========================================================
         //                          SYMBOLS
         // ==========================================================
-        currentToken.lexeme = NULL; // symbols don't need strings
+        currentToken.lexeme = nullptr;
 
         int next;
 
         switch (c)
         {
         case '+':
-            currentToken.type = TOKEN_PLUS;
+            currentToken.type = TOKEN_OP;
+            currentToken.lexeme = "+";
             break;
 
         case '-':
@@ -251,17 +240,20 @@ void parseFile(FILE *file)
                 currentToken.type = TOKEN_ARROW;
             else
             {
-                currentToken.type = TOKEN_MINUS;
+                currentToken.type = TOKEN_OP;
+                currentToken.lexeme = "-";
                 ungetc(next, file);
             }
             break;
 
         case '*':
-            currentToken.type = TOKEN_STAR;
+            currentToken.type = TOKEN_OP;
+            currentToken.lexeme = "*";
             break;
 
         case '/':
-            currentToken.type = TOKEN_SLASH;
+            currentToken.type = TOKEN_OP;
+            currentToken.lexeme = "/";
             break;
 
         case '=':
@@ -329,26 +321,5 @@ void parseFile(FILE *file)
 
         addToken(&tokenList, currentToken);
     }
-}
-
-int main()
-{
-    initTokenList(&tokenList);
-    FILE *file = openFile("HelloWorld.c");
-    if (file)
-    {
-        parseFile(file);
-        fclose(file);
-        for (int i = 0; i < tokenList.count; i++)
-        {
-            Token t = tokenList.data[i];
-
-            if (t.lexeme)
-                printf("Token[%d] Type=%d  Lexeme=%s\n", i, t.type, t.lexeme);
-            else
-                printf("Token[%d] Type=%d  Lexeme=(symbol)\n", i, t.type);
-        }
-    }
-
-    return 0;
+    return tokenList;
 }
